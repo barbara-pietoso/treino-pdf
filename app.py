@@ -248,7 +248,6 @@ class PDFCremeMusgo(FPDF):
         self.set_auto_page_break(auto=True, margin=15)
 
     def _aplicar_fundo_creme(self):
-        # Fundo creme suave em toda a página
         self.set_fill_color(250, 246, 238)  # #FAF6EE
         self.rect(0, 0, 210, 297, style="F")
 
@@ -258,11 +257,9 @@ class PDFCremeMusgo(FPDF):
         self._desenhar_cabecalho_pagina()
 
     def _desenhar_cabecalho_pagina(self):
-        # Faixa superior em verde-musgo suave
         self.set_fill_color(94, 113, 83)  # #5E7153
         self.rect(15, 12, 180, 22, style="F")
 
-        # Borda creme/musgo sutil ao redor do cartão do cabeçalho
         self.set_draw_color(124, 143, 110)  # #7C8F6E
         self.rect(15, 12, 180, 22, style="D")
 
@@ -289,10 +286,9 @@ def gerar_pdf_multiplos(nome_aluno: str, data_ref: date, treinos_dict: dict, sel
     largura_util = 180.0
     line_h = 5.0
 
-    # Paleta creme + verde-musgo
-    cor_musgo_escuro = (78, 96, 68)       # #4E6044
-    cor_musgo_medio = (107, 128, 95)      # #6B805F
-    cor_musgo_claro = (218, 226, 211)     # #DAE2D3
+    # Paleta creme + verde-musgo (verde mais forte nos títulos de treino e blocos)
+    cor_musgo_forte = (78, 96, 68)        # #4E6044
+    cor_musgo_colunas = (107, 128, 95)    # #6B805F
     cor_creme_cartao = (243, 236, 224)    # #F3ECE0
     cor_creme_zebra = (247, 242, 233)     # #F7F2E9
     cor_branco_creme = (253, 251, 247)    # #FDFBF7
@@ -306,7 +302,7 @@ def gerar_pdf_multiplos(nome_aluno: str, data_ref: date, treinos_dict: dict, sel
 
     def _desenhar_cabecalho_tabela():
         pdf.set_x(15)
-        pdf.set_fill_color(*cor_musgo_medio)
+        pdf.set_fill_color(*cor_musgo_colunas)
         pdf.set_draw_color(*cor_borda_musgo)
         pdf.set_text_color(250, 246, 238)
         pdf.set_font("Helvetica", "B", 9.5)
@@ -325,9 +321,9 @@ def gerar_pdf_multiplos(nome_aluno: str, data_ref: date, treinos_dict: dict, sel
         if pdf.get_y() > 240:
             pdf.add_page()
 
-        # Faixa principal do treino (verde-musgo)
+        # Faixa do título do treino (verde-musgo mais forte)
         pdf.set_x(15)
-        pdf.set_fill_color(*cor_musgo_escuro)
+        pdf.set_fill_color(*cor_musgo_forte)
         pdf.set_draw_color(*cor_borda_musgo)
         pdf.set_text_color(250, 246, 238)
         pdf.set_font("Helvetica", "B", 11)
@@ -373,13 +369,13 @@ def gerar_pdf_multiplos(nome_aluno: str, data_ref: date, treinos_dict: dict, sel
             if pdf.get_y() > 248:
                 pdf.add_page()
 
-            # Subcabeçalho do bloco (verde-musgo claro)
+            # Linha/faixa do bloco (verde-musgo mais forte)
             pdf.set_x(15)
-            pdf.set_fill_color(*cor_musgo_claro)
+            pdf.set_fill_color(*cor_musgo_forte)
             pdf.set_draw_color(*cor_borda_musgo)
-            pdf.set_text_color(*cor_texto_escuro)
+            pdf.set_text_color(250, 246, 238)
             pdf.set_font("Helvetica", "B", 9.5)
-            pdf.cell(largura_util, 7, f"  {_sanitizar_latin1(nome_bloco)}", border=1, ln=True, fill=True)
+            pdf.cell(largura_util, 7.2, f"  {_sanitizar_latin1(nome_bloco)}", border=1, ln=True, fill=True)
 
             _desenhar_cabecalho_tabela()
 
@@ -414,13 +410,13 @@ def gerar_pdf_multiplos(nome_aluno: str, data_ref: date, treinos_dict: dict, sel
                 if pdf.get_y() + altura_linha > pdf.page_break_trigger:
                     pdf.add_page()
                     pdf.set_x(15)
-                    pdf.set_fill_color(*cor_musgo_claro)
+                    pdf.set_fill_color(*cor_musgo_forte)
                     pdf.set_draw_color(*cor_borda_musgo)
-                    pdf.set_text_color(*cor_texto_escuro)
+                    pdf.set_text_color(250, 246, 238)
                     pdf.set_font("Helvetica", "B", 9.5)
                     pdf.cell(
                         largura_util,
-                        7,
+                        7.2,
                         f"  {_sanitizar_latin1(nome_bloco)} (cont.)",
                         border=1,
                         ln=True,
