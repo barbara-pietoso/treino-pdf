@@ -108,7 +108,7 @@ obs_treino_atual = st.text_area(
 dados_treino["obs_treino"] = obs_treino_atual
 
 # ---------------------------------------------------------
-# 2. ADICIONAR EXERCÍCIO (BIBLIOTECA + ESCRITA LIVRE)
+# 2. ADICIONAR EXERCÍCIO (BIBLIOTECA + CHECKBOX DE ESCRITA LIVRE)
 # ---------------------------------------------------------
 st.subheader(f"2. Adicionar exercício em: {treino_ativo}")
 
@@ -125,14 +125,14 @@ with c_top1:
         BLOCOS_TREINO,
         key_prefix="bloco_form",
         valor_inicial=bloco_padrao,
-        placeholder_livre="Ex.: Bloco 4 - Cardio",
+        placeholder_livre="Digite o nome do bloco...",
     )
 with c_top2:
     exercicio, obs_sugerida_ex = campo_com_dicionario(
         "Exercício",
         EXERCICIOS,
         key_prefix="exercicio_form",
-        placeholder_livre="Digite qualquer exercício...",
+        placeholder_livre="Digite o nome do exercício...",
     )
 
 c_mid1, c_mid2, c_mid3 = st.columns([1.2, 1.2, 2.0])
