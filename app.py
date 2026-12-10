@@ -9,25 +9,9 @@ st.set_page_config(page_title="Gerador de Treinos em PDF", page_icon="🏋️", 
 st.title("🏋️ Gerador de Treinos em PDF")
 st.caption(
     "Cadastre múltiplos treinos divididos em blocos, com observações e links de vídeo "
-    "para referência, e exporte tudo em um PDF organizado."
+    "para referência, selecione exercícios para remover e exporte o PDF."
 )
 
-# Estrutura na sessão:
-# st.session_state.treinos = {
-#     "Treino A - Peito e Tríceps": {
-#         "obs_treino": "Descanso de 60-90s entre séries.",
-#         "exercicios": [
-#             {
-#                 "bloco": "Bloco 1 - Aquecimento",
-#                 "exercicio": "...",
-#                 "repeticoes": "...",
-#                 "carga": "...",
-#                 "obs": "...",
-#                 "video": "https://...",
-#             }
-#         ],
-#     }
-# }
 if "treinos" not in st.session_state:
     st.session_state.treinos = {}
 
@@ -93,7 +77,6 @@ dados_treino["obs_treino"] = obs_treino_atual
 # ---------------------------------------------------------
 st.subheader(f"2. Adicionar exercício em: {treino_ativo}")
 
-# Sugere o último bloco usado neste treino para agilizar o cadastro
 blocos_existentes = []
 for item in dados_treino["exercicios"]:
     b = item.get("bloco", "Bloco 1")
@@ -151,44 +134,75 @@ with st.form("form_exercicio", clear_on_submit=True):
             st.rerun()
 
 # ---------------------------------------------------------
-# 3. EXERCÍCIOS DO TREINO ATIVO
+# 3. EXERCÍCIOS DO TREINO ATIVO (COM CHECKBOXES PARA REMOÇÃO)
 # ---------------------------------------------------------
 st.subheader(f"3. Exercícios de {treino_ativo}")
+st.caption("Desmarque os exercícios que deseja excluir e clique em **Remover desmarcados**.")
 
 ex_lista = dados_treino["exercicios"]
-if ex_lista:
-    df_ex = pd.DataFrame([
-        {
-            "#": i + 1,
-            "Bloco": item.get("bloco", "Bloco Geral"),
-            "Exercício": item["exercicio"],
-            "Repetições": item["repeticoes"],
-            "Carga": item["carga"],
-            "Observação": item["obs"] or "-",
-            "Vídeo": item.get("video") or None,
-        }
-        for i, item in enumerate(ex_lista)
-    ])
-    st.dataframe(
-        df_ex,
-        use_container_width=True,
-        hide_index=True,
-        column_config={
-            "Vídeo": st.column_config.LinkColumn("Vídeo", display_text="Abrir vídeo"),
-        },
-    )
 
-    col_e1, col_e2, col_e3 = st.columns(3)
+
+def _limpar_keys_checkbox_treino(nome_t: str):
+    prefixo = f"chk_{nome_t}_"
+    chaves_remover = [k for k in st.session_state.keys() if k.startswith(prefixo)]
+    for k in chaves_remover:
+        del st.session_state[k]
+
+
+if ex_lista:
+    estados_marcados = []
+    for i, item in enumerate(ex_lista):
+        key_chk = f"chk_{treino_ativo}_{i}"
+        if key_chk not in st.session_state:
+            st.session_state[key_chk] = True
+
+        col_chk, col_info = st.columns([0.12, 0.88])
+        with col_chk:
+            marcado = st.checkbox(
+                f"Manter exercício {i + 1}",
+                key=key_chk,
+                label_visibility="collapsed",
+            )
+        with col_info:
+            bloco_txt = item.get("bloco", "Bloco Geral")
+            rep_txt = item.get("repeticoes", "-")
+            carga_txt = item.get("carga", "-")
+            obs_txt = f" | Obs: {item['obs']}" if item.get("obs") else ""
+            vid_txt = f" | [Vídeo]({item['video']})" if item.get("video") else ""
+            st.markdown(
+                f"**{i + 1}. {item['exercicio']}** — *{bloco_txt}* • "
+                f"**Rep:** {rep_txt} • **Carga:** {carga_txt}{obs_txt}{vid_txt}"
+            )
+
+        estados_marcados.append(marcado)
+
+    qtde_desmarcados = sum(1 for m in estados_marcados if not m)
+
+    col_e1, col_e2, col_e3, col_e4 = st.columns(4)
     with col_e1:
-        if st.button("↩️ Remover último exercício", use_container_width=True):
-            ex_lista.pop()
+        if st.button(
+            f"🗑️ Remover desmarcados ({qtde_desmarcados})",
+            disabled=(qtde_desmarcados == 0),
+            use_container_width=True,
+        ):
+            dados_treino["exercicios"] = [
+                item for item, m in zip(ex_lista, estados_marcados) if m
+            ]
+            _limpar_keys_checkbox_treino(treino_ativo)
             st.rerun()
     with col_e2:
-        if st.button("🧹 Limpar exercícios deste treino", use_container_width=True):
-            dados_treino["exercicios"] = []
+        if st.button("↩️ Remover último", use_container_width=True):
+            ex_lista.pop()
+            _limpar_keys_checkbox_treino(treino_ativo)
             st.rerun()
     with col_e3:
-        if st.button("🗑️ Excluir este tipo de treino", use_container_width=True):
+        if st.button("🧹 Limpar exercícios", use_container_width=True):
+            dados_treino["exercicios"] = []
+            _limpar_keys_checkbox_treino(treino_ativo)
+            st.rerun()
+    with col_e4:
+        if st.button("🗑️ Excluir este treino", use_container_width=True):
+            _limpar_keys_checkbox_treino(treino_ativo)
             del st.session_state.treinos[treino_ativo]
             st.rerun()
 else:
@@ -228,7 +242,7 @@ def gerar_pdf_multiplos(nome_aluno: str, data_ref: date, treinos_dict: dict, sel
     pdf.set_auto_page_break(auto=True, margin=15)
     pdf.add_page()
 
-    largura_util = 180.0  # A4 (210 mm) - margens esquerda/direita (15 mm cada)
+    largura_util = 180.0
     line_h = 5.0
 
     # Banner superior
@@ -252,8 +266,7 @@ def gerar_pdf_multiplos(nome_aluno: str, data_ref: date, treinos_dict: dict, sel
 
     pdf.set_xy(15, 38)
 
-    # Colunas: Exercício | Repetições | Carga | Observação & Vídeo
-    larguras = [60.0, 24.0, 22.0, 74.0]  # Soma = 180.0 mm
+    larguras = [60.0, 24.0, 22.0, 74.0]
     titulos_col = ["Exercicio", "Repeticoes", "Carga", "Observacao / Video"]
 
     def _desenhar_cabecalho_tabela():
@@ -283,7 +296,7 @@ def gerar_pdf_multiplos(nome_aluno: str, data_ref: date, treinos_dict: dict, sel
         pdf.set_font("Helvetica", "B", 11)
         pdf.cell(largura_util, 8.5, f"  {_sanitizar_latin1(nome_t)}", border=0, ln=True, fill=True)
 
-        # Observação geral do treino (se houver)
+        # Observação geral do treino
         if obs_t:
             pdf.set_x(15)
             pdf.set_fill_color(239, 246, 255)
@@ -339,7 +352,6 @@ def gerar_pdf_multiplos(nome_aluno: str, data_ref: date, treinos_dict: dict, sel
                     else:
                         n_cel = 0
 
-                    # Reserva +1 linha na coluna de observação se houver link de vídeo
                     if idx_col == 3 and video_link:
                         n_cel += 1
 
