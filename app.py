@@ -14,10 +14,6 @@ from catalogo_treino import (
 st.set_page_config(page_title="Gerador de Treinos em PDF", page_icon="🏋️", layout="wide")
 
 st.title("🏋️ Gerador de Treinos em PDF")
-st.caption(
-    "Cadastre múltiplos treinos divididos em blocos, escolha a ordem dos blocos, "
-    "adicione observações e links de vídeo, remova itens via checkbox e exporte o PDF."
-)
 
 if "treinos" not in st.session_state:
     st.session_state.treinos = {}
