@@ -134,7 +134,7 @@ with st.form("form_exercicio", clear_on_submit=True):
             st.rerun()
 
 # ---------------------------------------------------------
-# 3. EXERCÍCIOS DO TREINO ATIVO (COM CHECKBOXES PARA REMOÇÃO)
+# 3. EXERCÍCIOS DO TREINO ATIVO (SEPARADOS POR BLOCO)
 # ---------------------------------------------------------
 st.subheader(f"3. Exercícios de {treino_ativo}")
 st.caption("Desmarque os exercícios que deseja excluir e clique em **Remover desmarcados**.")
@@ -149,32 +149,47 @@ def _limpar_keys_checkbox_treino(nome_t: str):
         del st.session_state[k]
 
 
+def _agrupar_por_bloco(itens: list) -> list[tuple[str, list[tuple[int, dict]]]]:
+    grupos = {}
+    ordem = []
+    for idx_original, item in enumerate(itens):
+        b = (item.get("bloco") or "Bloco Geral").strip()
+        if b not in grupos:
+            grupos[b] = []
+            ordem.append(b)
+        grupos[b].append((idx_original, item))
+    return [(b, grupos[b]) for b in ordem]
+
+
 if ex_lista:
-    estados_marcados = []
-    for i, item in enumerate(ex_lista):
-        key_chk = f"chk_{treino_ativo}_{i}"
-        if key_chk not in st.session_state:
-            st.session_state[key_chk] = True
+    estados_marcados = [True] * len(ex_lista)
+    grupos_ui = _agrupar_por_bloco(ex_lista)
 
-        col_chk, col_info = st.columns([0.12, 0.88])
-        with col_chk:
-            marcado = st.checkbox(
-                f"Manter exercício {i + 1}",
-                key=key_chk,
-                label_visibility="collapsed",
-            )
-        with col_info:
-            bloco_txt = item.get("bloco", "Bloco Geral")
-            rep_txt = item.get("repeticoes", "-")
-            carga_txt = item.get("carga", "-")
-            obs_txt = f" | Obs: {item['obs']}" if item.get("obs") else ""
-            vid_txt = f" | [Vídeo]({item['video']})" if item.get("video") else ""
-            st.markdown(
-                f"**{i + 1}. {item['exercicio']}** — *{bloco_txt}* • "
-                f"**Rep:** {rep_txt} • **Carga:** {carga_txt}{obs_txt}{vid_txt}"
-            )
+    for nome_bloco, pares_idx_item in grupos_ui:
+        st.markdown(f"**{nome_bloco}**")
+        for idx_original, item in pares_idx_item:
+            key_chk = f"chk_{treino_ativo}_{idx_original}"
+            if key_chk not in st.session_state:
+                st.session_state[key_chk] = True
 
-        estados_marcados.append(marcado)
+            col_chk, col_info = st.columns([0.08, 0.92])
+            with col_chk:
+                marcado = st.checkbox(
+                    f"Manter exercício {idx_original + 1}",
+                    key=key_chk,
+                    label_visibility="collapsed",
+                )
+            with col_info:
+                rep_txt = item.get("repeticoes", "-")
+                carga_txt = item.get("carga", "-")
+                obs_txt = f" | Obs: {item['obs']}" if item.get("obs") else ""
+                vid_txt = f" | [Vídeo]({item['video']})" if item.get("video") else ""
+                st.markdown(
+                    f"**{idx_original + 1}. {item['exercicio']}** • "
+                    f"**Rep:** {rep_txt} • **Carga:** {carga_txt}{obs_txt}{vid_txt}"
+                )
+
+            estados_marcados[idx_original] = marcado
 
     qtde_desmarcados = sum(1 for m in estados_marcados if not m)
 
@@ -223,18 +238,6 @@ treinos_selecionados = st.multiselect(
 
 def _sanitizar_latin1(texto: str) -> str:
     return str(texto or "").encode("latin-1", "replace").decode("latin-1")
-
-
-def _agrupar_por_bloco(itens: list) -> list[tuple[str, list]]:
-    grupos = {}
-    ordem = []
-    for item in itens:
-        b = (item.get("bloco") or "Bloco Geral").strip()
-        if b not in grupos:
-            grupos[b] = []
-            ordem.append(b)
-        grupos[b].append(item)
-    return [(b, grupos[b]) for b in ordem]
 
 
 def gerar_pdf_multiplos(nome_aluno: str, data_ref: date, treinos_dict: dict, selecionados: list) -> BytesIO:
@@ -319,7 +322,9 @@ def gerar_pdf_multiplos(nome_aluno: str, data_ref: date, treinos_dict: dict, sel
 
         grupos_blocos = _agrupar_por_bloco(itens)
 
-        for nome_bloco, itens_bloco in grupos_blocos:
+        for nome_bloco, pares_idx_item in grupos_blocos:
+            itens_bloco = [item for _, item in pares_idx_item]
+
             if pdf.get_y() > 248:
                 pdf.add_page()
 
