@@ -240,42 +240,75 @@ def _sanitizar_latin1(texto: str) -> str:
     return str(texto or "").encode("latin-1", "replace").decode("latin-1")
 
 
+class PDFCremeMusgo(FPDF):
+    def __init__(self, aluno_nome: str, data_ref: date):
+        super().__init__(orientation="P", unit="mm", format="A4")
+        self.aluno_nome = aluno_nome
+        self.data_ref = data_ref
+        self.set_auto_page_break(auto=True, margin=15)
+
+    def _aplicar_fundo_creme(self):
+        # Fundo creme suave em toda a página
+        self.set_fill_color(250, 246, 238)  # #FAF6EE
+        self.rect(0, 0, 210, 297, style="F")
+
+    def add_page(self, orientation="", format="", same=False):
+        super().add_page(orientation=orientation, format=format, same=same)
+        self._aplicar_fundo_creme()
+        self._desenhar_cabecalho_pagina()
+
+    def _desenhar_cabecalho_pagina(self):
+        # Faixa superior em verde-musgo suave
+        self.set_fill_color(94, 113, 83)  # #5E7153
+        self.rect(15, 12, 180, 22, style="F")
+
+        # Borda creme/musgo sutil ao redor do cartão do cabeçalho
+        self.set_draw_color(124, 143, 110)  # #7C8F6E
+        self.rect(15, 12, 180, 22, style="D")
+
+        self.set_xy(20, 15)
+        self.set_text_color(250, 246, 238)  # #FAF6EE
+        self.set_font("Helvetica", "B", 14)
+        self.cell(110, 7, "FICHA DE TREINO", border=0, align="L")
+
+        self.set_font("Helvetica", "B", 9.5)
+        self.cell(60, 7, f"Data: {self.data_ref.strftime('%d/%m/%Y')}", border=0, align="R", ln=True)
+
+        aluno_txt = _sanitizar_latin1(self.aluno_nome.strip() if self.aluno_nome.strip() else "Aluno(a)")
+        self.set_xy(20, 23)
+        self.set_font("Helvetica", "", 10)
+        self.cell(170, 6, f"Aluno(a): {aluno_txt}", border=0, align="L", ln=True)
+
+        self.set_xy(15, 40)
+
+
 def gerar_pdf_multiplos(nome_aluno: str, data_ref: date, treinos_dict: dict, selecionados: list) -> BytesIO:
-    pdf = FPDF(orientation="P", unit="mm", format="A4")
-    pdf.set_auto_page_break(auto=True, margin=15)
+    pdf = PDFCremeMusgo(aluno_nome=nome_aluno, data_ref=data_ref)
     pdf.add_page()
 
     largura_util = 180.0
     line_h = 5.0
 
-    # Banner superior
-    pdf.set_fill_color(24, 24, 27)
-    pdf.rect(0, 0, 210, 32, style="F")
-
-    pdf.set_text_color(255, 255, 255)
-    pdf.set_font("Helvetica", "B", 16)
-    pdf.set_xy(15, 9)
-    pdf.cell(0, 8, "FICHA DE TREINO", ln=True)
-
-    pdf.set_font("Helvetica", "", 10)
-    pdf.set_x(15)
-    aluno_txt = _sanitizar_latin1(nome_aluno.strip() if nome_aluno.strip() else "Aluno(a)")
-    pdf.cell(
-        0,
-        6,
-        f"Aluno(a): {aluno_txt}   |   Data: {data_ref.strftime('%d/%m/%Y')}",
-        ln=True,
-    )
-
-    pdf.set_xy(15, 38)
+    # Paleta creme + verde-musgo
+    cor_musgo_escuro = (78, 96, 68)       # #4E6044
+    cor_musgo_medio = (107, 128, 95)      # #6B805F
+    cor_musgo_claro = (218, 226, 211)     # #DAE2D3
+    cor_creme_cartao = (243, 236, 224)    # #F3ECE0
+    cor_creme_zebra = (247, 242, 233)     # #F7F2E9
+    cor_branco_creme = (253, 251, 247)    # #FDFBF7
+    cor_borda_musgo = (158, 173, 147)     # #9EAD93
+    cor_texto_escuro = (42, 48, 38)       # #2A3026
+    cor_texto_suave = (92, 102, 86)       # #5C6656
+    cor_link_musgo = (58, 92, 64)         # #3A5C40
 
     larguras = [60.0, 24.0, 22.0, 74.0]
     titulos_col = ["Exercicio", "Repeticoes", "Carga", "Observacao / Video"]
 
     def _desenhar_cabecalho_tabela():
         pdf.set_x(15)
-        pdf.set_fill_color(39, 39, 42)
-        pdf.set_text_color(255, 255, 255)
+        pdf.set_fill_color(*cor_musgo_medio)
+        pdf.set_draw_color(*cor_borda_musgo)
+        pdf.set_text_color(250, 246, 238)
         pdf.set_font("Helvetica", "B", 9.5)
         for w, col in zip(larguras, titulos_col):
             pdf.cell(w, 7.5, col, border=1, align="C", fill=True)
@@ -287,23 +320,25 @@ def gerar_pdf_multiplos(nome_aluno: str, data_ref: date, treinos_dict: dict, sel
         itens = bloco_dados.get("exercicios", [])
 
         if idx_t > 0:
-            pdf.ln(7)
+            pdf.ln(6)
 
         if pdf.get_y() > 240:
             pdf.add_page()
 
-        # Título do treino
+        # Faixa principal do treino (verde-musgo)
         pdf.set_x(15)
-        pdf.set_fill_color(37, 99, 235)
-        pdf.set_text_color(255, 255, 255)
+        pdf.set_fill_color(*cor_musgo_escuro)
+        pdf.set_draw_color(*cor_borda_musgo)
+        pdf.set_text_color(250, 246, 238)
         pdf.set_font("Helvetica", "B", 11)
-        pdf.cell(largura_util, 8.5, f"  {_sanitizar_latin1(nome_t)}", border=0, ln=True, fill=True)
+        pdf.cell(largura_util, 8.5, f"  {_sanitizar_latin1(nome_t)}", border=1, ln=True, fill=True)
 
-        # Observação geral do treino
+        # Observação geral do treino (creme quente)
         if obs_t:
             pdf.set_x(15)
-            pdf.set_fill_color(239, 246, 255)
-            pdf.set_text_color(30, 41, 59)
+            pdf.set_fill_color(*cor_creme_cartao)
+            pdf.set_draw_color(*cor_borda_musgo)
+            pdf.set_text_color(*cor_texto_escuro)
             pdf.set_font("Helvetica", "I", 9.5)
             pdf.multi_cell(
                 largura_util,
@@ -315,9 +350,19 @@ def gerar_pdf_multiplos(nome_aluno: str, data_ref: date, treinos_dict: dict, sel
 
         if not itens:
             pdf.set_x(15)
-            pdf.set_text_color(113, 113, 122)
+            pdf.set_fill_color(*cor_branco_creme)
+            pdf.set_draw_color(*cor_borda_musgo)
+            pdf.set_text_color(*cor_texto_suave)
             pdf.set_font("Helvetica", "I", 9.5)
-            pdf.cell(largura_util, 8, "Nenhum exercicio cadastrado neste treino.", border=1, align="C", ln=True)
+            pdf.cell(
+                largura_util,
+                8,
+                "Nenhum exercicio cadastrado neste treino.",
+                border=1,
+                align="C",
+                fill=True,
+                ln=True,
+            )
             continue
 
         grupos_blocos = _agrupar_por_bloco(itens)
@@ -328,10 +373,11 @@ def gerar_pdf_multiplos(nome_aluno: str, data_ref: date, treinos_dict: dict, sel
             if pdf.get_y() > 248:
                 pdf.add_page()
 
-            # Subcabeçalho do bloco
+            # Subcabeçalho do bloco (verde-musgo claro)
             pdf.set_x(15)
-            pdf.set_fill_color(219, 234, 254)
-            pdf.set_text_color(30, 58, 138)
+            pdf.set_fill_color(*cor_musgo_claro)
+            pdf.set_draw_color(*cor_borda_musgo)
+            pdf.set_text_color(*cor_texto_escuro)
             pdf.set_font("Helvetica", "B", 9.5)
             pdf.cell(largura_util, 7, f"  {_sanitizar_latin1(nome_bloco)}", border=1, ln=True, fill=True)
 
@@ -368,8 +414,9 @@ def gerar_pdf_multiplos(nome_aluno: str, data_ref: date, treinos_dict: dict, sel
                 if pdf.get_y() + altura_linha > pdf.page_break_trigger:
                     pdf.add_page()
                     pdf.set_x(15)
-                    pdf.set_fill_color(219, 234, 254)
-                    pdf.set_text_color(30, 58, 138)
+                    pdf.set_fill_color(*cor_musgo_claro)
+                    pdf.set_draw_color(*cor_borda_musgo)
+                    pdf.set_text_color(*cor_texto_escuro)
                     pdf.set_font("Helvetica", "B", 9.5)
                     pdf.cell(
                         largura_util,
@@ -383,16 +430,16 @@ def gerar_pdf_multiplos(nome_aluno: str, data_ref: date, treinos_dict: dict, sel
 
                 y_inicial = pdf.get_y()
                 x_inicial = 15.0
-                fill_row = (r_idx % 2 == 1)
-                if fill_row:
-                    pdf.set_fill_color(244, 244, 245)
+                cor_linha = cor_creme_zebra if (r_idx % 2 == 1) else cor_branco_creme
+                pdf.set_fill_color(*cor_linha)
+                pdf.set_draw_color(*cor_borda_musgo)
 
-                pdf.set_text_color(24, 24, 27)
+                pdf.set_text_color(*cor_texto_escuro)
                 pdf.set_font("Helvetica", "", 9.5)
 
                 for c_idx, (txt, w) in enumerate(zip(textos_base, larguras)):
                     x_cel = x_inicial + sum(larguras[:c_idx])
-                    pdf.rect(x_cel, y_inicial, w, altura_linha, style="DF" if fill_row else "D")
+                    pdf.rect(x_cel, y_inicial, w, altura_linha, style="DF")
                     alinhamento = "L" if c_idx in (0, 3) else "C"
                     pdf.set_xy(x_cel + 1, y_inicial + 1)
 
@@ -401,10 +448,10 @@ def gerar_pdf_multiplos(nome_aluno: str, data_ref: date, treinos_dict: dict, sel
                             pdf.multi_cell(w - 2, line_h, obs_txt, border=0, align="L")
                         if video_link:
                             pdf.set_x(x_cel + 1)
-                            pdf.set_text_color(37, 99, 235)
+                            pdf.set_text_color(*cor_link_musgo)
                             pdf.set_font("Helvetica", "BU", 9.0)
                             pdf.cell(w - 2, line_h, "Ver video de referencia", border=0, link=video_link)
-                            pdf.set_text_color(24, 24, 27)
+                            pdf.set_text_color(*cor_texto_escuro)
                             pdf.set_font("Helvetica", "", 9.5)
                         elif not obs_txt:
                             pdf.multi_cell(w - 2, line_h, "-", border=0, align="L")
