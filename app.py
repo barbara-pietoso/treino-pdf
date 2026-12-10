@@ -8,8 +8,8 @@ st.set_page_config(page_title="Gerador de Treinos em PDF", page_icon="🏋️", 
 
 st.title("🏋️ Gerador de Treinos em PDF")
 st.caption(
-    "Cadastre múltiplos treinos com observações gerais e por exercício, "
-    "e escolha quais treinos exportar para o PDF."
+    "Cadastre múltiplos treinos divididos em blocos, com observações e links de vídeo "
+    "para referência, e exporte tudo em um PDF organizado."
 )
 
 # Estrutura na sessão:
@@ -17,7 +17,14 @@ st.caption(
 #     "Treino A - Peito e Tríceps": {
 #         "obs_treino": "Descanso de 60-90s entre séries.",
 #         "exercicios": [
-#             {"exercicio": "...", "repeticoes": "...", "carga": "...", "obs": "..."}
+#             {
+#                 "bloco": "Bloco 1 - Aquecimento",
+#                 "exercicio": "...",
+#                 "repeticoes": "...",
+#                 "carga": "...",
+#                 "obs": "...",
+#                 "video": "https://...",
+#             }
 #         ],
 #     }
 # }
@@ -56,7 +63,7 @@ with col_btn1:
             st.rerun()
 
 if not st.session_state.treinos:
-    st.info("Crie um tipo de treino acima (ex.: **Treino A**) para começar a adicionar exercícios.")
+    st.info("Crie um tipo de treino acima (ex.: **Treino A**) para começar a adicionar blocos e exercícios.")
     st.stop()
 
 nomes_treinos = list(st.session_state.treinos.keys())
@@ -76,24 +83,46 @@ dados_treino = st.session_state.treinos[treino_ativo]
 obs_treino_atual = st.text_area(
     f"Observação geral do {treino_ativo}",
     value=dados_treino.get("obs_treino", ""),
-    placeholder="Ex.: Aquecimento de 5 min na esteira; respeitar tempo de descanso indicado.",
+    placeholder="Ex.: Respeitar intervalos entre blocos; manter cadência controlada.",
     height=75,
 )
 dados_treino["obs_treino"] = obs_treino_atual
 
 # ---------------------------------------------------------
-# 2. ADICIONAR EXERCÍCIO AO TREINO SELECIONADO
+# 2. ADICIONAR EXERCÍCIO (COM BLOCO E VÍDEO) AO TREINO ATIVO
 # ---------------------------------------------------------
 st.subheader(f"2. Adicionar exercício em: {treino_ativo}")
 
+# Sugere o último bloco usado neste treino para agilizar o cadastro
+blocos_existentes = []
+for item in dados_treino["exercicios"]:
+    b = item.get("bloco", "Bloco 1")
+    if b not in blocos_existentes:
+        blocos_existentes.append(b)
+
+bloco_padrao = blocos_existentes[-1] if blocos_existentes else "Bloco 1 - Principal"
+
 with st.form("form_exercicio", clear_on_submit=True):
-    c1, c2, c3 = st.columns([2.4, 1.2, 1.2])
-    with c1:
+    c_top1, c_top2 = st.columns([1.4, 2.2])
+    with c_top1:
+        bloco = st.text_input(
+            "Bloco do treino",
+            value=bloco_padrao,
+            placeholder="Ex.: Bloco 1 - Aquecimento / Bloco 2 - Força",
+        )
+    with c_top2:
         exercicio = st.text_input("Exercício", placeholder="Ex.: Supino reto com barra")
-    with c2:
+
+    c_mid1, c_mid2, c_mid3 = st.columns([1.1, 1.1, 2.2])
+    with c_mid1:
         repeticoes = st.text_input("Repetições", placeholder="Ex.: 4x 8-10")
-    with c3:
+    with c_mid2:
         carga = st.text_input("Carga", placeholder="Ex.: 60 kg")
+    with c_mid3:
+        video_url = st.text_input(
+            "Link do vídeo de referência (opcional)",
+            placeholder="Ex.: https://www.youtube.com/watch?v=...",
+        )
 
     obs_exercicio = st.text_input(
         "Observação do exercício (opcional)",
@@ -106,13 +135,19 @@ with st.form("form_exercicio", clear_on_submit=True):
         if not exercicio.strip():
             st.warning("Informe o nome do exercício.")
         else:
+            link_limpo = video_url.strip()
+            if link_limpo and not link_limpo.startswith(("http://", "https://")):
+                link_limpo = "https://" + link_limpo
+
             dados_treino["exercicios"].append({
+                "bloco": bloco.strip() or "Bloco Geral",
                 "exercicio": exercicio.strip(),
                 "repeticoes": repeticoes.strip() or "-",
                 "carga": carga.strip() or "-",
                 "obs": obs_exercicio.strip(),
+                "video": link_limpo,
             })
-            st.success(f"Adicionado em {treino_ativo}: {exercicio.strip()}")
+            st.success(f"Adicionado em {treino_ativo} ({bloco.strip() or 'Bloco Geral'}): {exercicio.strip()}")
             st.rerun()
 
 # ---------------------------------------------------------
@@ -125,14 +160,23 @@ if ex_lista:
     df_ex = pd.DataFrame([
         {
             "#": i + 1,
+            "Bloco": item.get("bloco", "Bloco Geral"),
             "Exercício": item["exercicio"],
             "Repetições": item["repeticoes"],
             "Carga": item["carga"],
             "Observação": item["obs"] or "-",
+            "Vídeo": item.get("video") or None,
         }
         for i, item in enumerate(ex_lista)
     ])
-    st.dataframe(df_ex, use_container_width=True, hide_index=True)
+    st.dataframe(
+        df_ex,
+        use_container_width=True,
+        hide_index=True,
+        column_config={
+            "Vídeo": st.column_config.LinkColumn("Vídeo", display_text="Abrir vídeo"),
+        },
+    )
 
     col_e1, col_e2, col_e3 = st.columns(3)
     with col_e1:
@@ -167,6 +211,18 @@ def _sanitizar_latin1(texto: str) -> str:
     return str(texto or "").encode("latin-1", "replace").decode("latin-1")
 
 
+def _agrupar_por_bloco(itens: list) -> list[tuple[str, list]]:
+    grupos = {}
+    ordem = []
+    for item in itens:
+        b = (item.get("bloco") or "Bloco Geral").strip()
+        if b not in grupos:
+            grupos[b] = []
+            ordem.append(b)
+        grupos[b].append(item)
+    return [(b, grupos[b]) for b in ordem]
+
+
 def gerar_pdf_multiplos(nome_aluno: str, data_ref: date, treinos_dict: dict, selecionados: list) -> BytesIO:
     pdf = FPDF(orientation="P", unit="mm", format="A4")
     pdf.set_auto_page_break(auto=True, margin=15)
@@ -196,20 +252,28 @@ def gerar_pdf_multiplos(nome_aluno: str, data_ref: date, treinos_dict: dict, sel
 
     pdf.set_xy(15, 38)
 
-    # Colunas: Exercício | Repetições | Carga | Observação
-    larguras = [62.0, 24.0, 22.0, 72.0]  # Soma = 180.0 mm
-    titulos_col = ["Exercicio", "Repeticoes", "Carga", "Observacao"]
+    # Colunas: Exercício | Repetições | Carga | Observação & Vídeo
+    larguras = [60.0, 24.0, 22.0, 74.0]  # Soma = 180.0 mm
+    titulos_col = ["Exercicio", "Repeticoes", "Carga", "Observacao / Video"]
+
+    def _desenhar_cabecalho_tabela():
+        pdf.set_x(15)
+        pdf.set_fill_color(39, 39, 42)
+        pdf.set_text_color(255, 255, 255)
+        pdf.set_font("Helvetica", "B", 9.5)
+        for w, col in zip(larguras, titulos_col):
+            pdf.cell(w, 7.5, col, border=1, align="C", fill=True)
+        pdf.ln()
 
     for idx_t, nome_t in enumerate(selecionados):
-        bloco = treinos_dict[nome_t]
-        obs_t = bloco.get("obs_treino", "").strip()
-        itens = bloco.get("exercicios", [])
+        bloco_dados = treinos_dict[nome_t]
+        obs_t = bloco_dados.get("obs_treino", "").strip()
+        itens = bloco_dados.get("exercicios", [])
 
         if idx_t > 0:
-            pdf.ln(6)
+            pdf.ln(7)
 
-        # Garante espaço mínimo para título + cabeçalho da tabela
-        if pdf.get_y() > 245:
+        if pdf.get_y() > 240:
             pdf.add_page()
 
         # Título do treino
@@ -217,7 +281,7 @@ def gerar_pdf_multiplos(nome_aluno: str, data_ref: date, treinos_dict: dict, sel
         pdf.set_fill_color(37, 99, 235)
         pdf.set_text_color(255, 255, 255)
         pdf.set_font("Helvetica", "B", 11)
-        pdf.cell(largura_util, 8, f"  {_sanitizar_latin1(nome_t)}", border=0, ln=True, fill=True)
+        pdf.cell(largura_util, 8.5, f"  {_sanitizar_latin1(nome_t)}", border=0, ln=True, fill=True)
 
         # Observação geral do treino (se houver)
         if obs_t:
@@ -233,15 +297,6 @@ def gerar_pdf_multiplos(nome_aluno: str, data_ref: date, treinos_dict: dict, sel
                 fill=True,
             )
 
-        # Cabeçalho da tabela de exercícios
-        pdf.set_x(15)
-        pdf.set_fill_color(39, 39, 42)
-        pdf.set_text_color(255, 255, 255)
-        pdf.set_font("Helvetica", "B", 9.5)
-        for w, col in zip(larguras, titulos_col):
-            pdf.cell(w, 7.5, col, border=1, align="C", fill=True)
-        pdf.ln()
-
         if not itens:
             pdf.set_x(15)
             pdf.set_text_color(113, 113, 122)
@@ -249,54 +304,97 @@ def gerar_pdf_multiplos(nome_aluno: str, data_ref: date, treinos_dict: dict, sel
             pdf.cell(largura_util, 8, "Nenhum exercicio cadastrado neste treino.", border=1, align="C", ln=True)
             continue
 
-        # Linhas dos exercícios com altura dinâmica baseada no texto mais longo
-        pdf.set_text_color(24, 24, 27)
-        pdf.set_font("Helvetica", "", 9.5)
+        grupos_blocos = _agrupar_por_bloco(itens)
 
-        for r_idx, item in enumerate(itens):
-            textos = [
-                _sanitizar_latin1(item.get("exercicio", "")),
-                _sanitizar_latin1(item.get("repeticoes", "-")),
-                _sanitizar_latin1(item.get("carga", "-")),
-                _sanitizar_latin1(item.get("obs") or "-"),
-            ]
-
-            # Estima quantas linhas cada célula precisará
-            n_linhas = 1
-            for txt, w in zip(textos, larguras):
-                linhas_celula = pdf.multi_cell(w - 2, line_h, txt, dry_run=True, output="LINES")
-                if len(linhas_celula) > n_linhas:
-                    n_linhas = len(linhas_celula)
-
-            altura_linha = max(7.5, n_linhas * line_h + 2.0)
-
-            # Quebra de página manual antes de iniciar uma linha alta
-            if pdf.get_y() + altura_linha > pdf.page_break_trigger:
+        for nome_bloco, itens_bloco in grupos_blocos:
+            if pdf.get_y() > 248:
                 pdf.add_page()
-                pdf.set_x(15)
-                pdf.set_fill_color(39, 39, 42)
-                pdf.set_text_color(255, 255, 255)
-                pdf.set_font("Helvetica", "B", 9.5)
-                for w, col in zip(larguras, titulos_col):
-                    pdf.cell(w, 7.5, col, border=1, align="C", fill=True)
-                pdf.ln()
+
+            # Subcabeçalho do bloco
+            pdf.set_x(15)
+            pdf.set_fill_color(219, 234, 254)
+            pdf.set_text_color(30, 58, 138)
+            pdf.set_font("Helvetica", "B", 9.5)
+            pdf.cell(largura_util, 7, f"  {_sanitizar_latin1(nome_bloco)}", border=1, ln=True, fill=True)
+
+            _desenhar_cabecalho_tabela()
+
+            for r_idx, item in enumerate(itens_bloco):
+                obs_txt = _sanitizar_latin1(item.get("obs") or "")
+                video_link = (item.get("video") or "").strip()
+
+                textos_base = [
+                    _sanitizar_latin1(item.get("exercicio", "")),
+                    _sanitizar_latin1(item.get("repeticoes", "-")),
+                    _sanitizar_latin1(item.get("carga", "-")),
+                    obs_txt if obs_txt else ("-" if not video_link else ""),
+                ]
+
+                pdf.set_font("Helvetica", "", 9.5)
+                n_linhas = 1
+                for idx_col, (txt, w) in enumerate(zip(textos_base, larguras)):
+                    if txt:
+                        linhas_celula = pdf.multi_cell(w - 2, line_h, txt, dry_run=True, output="LINES")
+                        n_cel = len(linhas_celula)
+                    else:
+                        n_cel = 0
+
+                    # Reserva +1 linha na coluna de observação se houver link de vídeo
+                    if idx_col == 3 and video_link:
+                        n_cel += 1
+
+                    if n_cel > n_linhas:
+                        n_linhas = n_cel
+
+                altura_linha = max(7.5, n_linhas * line_h + 2.0)
+
+                if pdf.get_y() + altura_linha > pdf.page_break_trigger:
+                    pdf.add_page()
+                    pdf.set_x(15)
+                    pdf.set_fill_color(219, 234, 254)
+                    pdf.set_text_color(30, 58, 138)
+                    pdf.set_font("Helvetica", "B", 9.5)
+                    pdf.cell(
+                        largura_util,
+                        7,
+                        f"  {_sanitizar_latin1(nome_bloco)} (cont.)",
+                        border=1,
+                        ln=True,
+                        fill=True,
+                    )
+                    _desenhar_cabecalho_tabela()
+
+                y_inicial = pdf.get_y()
+                x_inicial = 15.0
+                fill_row = (r_idx % 2 == 1)
+                if fill_row:
+                    pdf.set_fill_color(244, 244, 245)
+
                 pdf.set_text_color(24, 24, 27)
                 pdf.set_font("Helvetica", "", 9.5)
 
-            y_inicial = pdf.get_y()
-            x_inicial = 15.0
-            fill_row = (r_idx % 2 == 1)
-            if fill_row:
-                pdf.set_fill_color(244, 244, 245)
+                for c_idx, (txt, w) in enumerate(zip(textos_base, larguras)):
+                    x_cel = x_inicial + sum(larguras[:c_idx])
+                    pdf.rect(x_cel, y_inicial, w, altura_linha, style="DF" if fill_row else "D")
+                    alinhamento = "L" if c_idx in (0, 3) else "C"
+                    pdf.set_xy(x_cel + 1, y_inicial + 1)
 
-            for c_idx, (txt, w) in enumerate(zip(textos, larguras)):
-                x_cel = x_inicial + sum(larguras[:c_idx])
-                pdf.rect(x_cel, y_inicial, w, altura_linha, style="DF" if fill_row else "D")
-                alinhamento = "L" if c_idx in (0, 3) else "C"
-                pdf.set_xy(x_cel + 1, y_inicial + 1)
-                pdf.multi_cell(w - 2, line_h, txt, border=0, align=alinhamento)
+                    if c_idx == 3:
+                        if obs_txt:
+                            pdf.multi_cell(w - 2, line_h, obs_txt, border=0, align="L")
+                        if video_link:
+                            pdf.set_x(x_cel + 1)
+                            pdf.set_text_color(37, 99, 235)
+                            pdf.set_font("Helvetica", "BU", 9.0)
+                            pdf.cell(w - 2, line_h, "Ver video de referencia", border=0, link=video_link)
+                            pdf.set_text_color(24, 24, 27)
+                            pdf.set_font("Helvetica", "", 9.5)
+                        elif not obs_txt:
+                            pdf.multi_cell(w - 2, line_h, "-", border=0, align="L")
+                    else:
+                        pdf.multi_cell(w - 2, line_h, txt, border=0, align=alinhamento)
 
-            pdf.set_xy(x_inicial, y_inicial + altura_linha)
+                pdf.set_xy(x_inicial, y_inicial + altura_linha)
 
     buffer = BytesIO()
     pdf.output(buffer)
