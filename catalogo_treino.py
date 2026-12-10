@@ -71,38 +71,41 @@ def campo_com_dicionario(
     dicionario: dict[str, str],
     key_prefix: str,
     valor_inicial: str = "",
-    placeholder_livre: str = "Digite livremente ou complemente...",
+    placeholder_livre: str = "Digite livremente...",
 ) -> tuple[str, str]:
     """
-    Exibe um seletor com as opções do dicionário + 'Outro / Digitar livremente'
-    e um campo de texto que aceita qualquer valor além do dicionário.
+    Exibe uma lista suspensa com as opções do dicionário e um checkbox
+    'Escrever livremente'. Quando marcado, libera um campo de texto livre.
 
-    Retorna: (valor_escolhido_ou_digitado, sugestao_padrao_do_dicionario)
+    Retorna: (valor_final, sugestao_padrao_do_dicionario)
     """
-    opcoes = list(dicionario.keys()) + ["Outro / Digitar livremente"]
+    opcoes = list(dicionario.keys())
     key_select = f"{key_prefix}_select"
+    key_chk = f"{key_prefix}_livre_chk"
     key_texto = f"{key_prefix}_texto"
 
     if key_select not in st.session_state:
-        if valor_inicial in dicionario:
-            st.session_state[key_select] = valor_inicial
-        elif valor_inicial:
-            st.session_state[key_select] = "Outro / Digitar livremente"
-        else:
-            st.session_state[key_select] = opcoes[0]
+        st.session_state[key_select] = valor_inicial if valor_inicial in dicionario else opcoes[0]
+
+    if key_chk not in st.session_state:
+        st.session_state[key_chk] = False
 
     if key_texto not in st.session_state:
-        if st.session_state[key_select] in dicionario:
-            st.session_state[key_texto] = dicionario[st.session_state[key_select]]
+        st.session_state[key_texto] = dicionario.get(st.session_state[key_select], "")
+
+    def _ao_marcar_livre():
+        if st.session_state[key_chk]:
+            # Se acabou de marcar e o texto estava vazio, pré-preenche com o valor atual da lista
+            if not st.session_state.get(key_texto):
+                selecionado_atual = st.session_state.get(key_select, opcoes[0])
+                st.session_state[key_texto] = dicionario.get(selecionado_atual, "")
         else:
-            st.session_state[key_texto] = valor_inicial
+            selecionado_atual = st.session_state.get(key_select, opcoes[0])
+            st.session_state[key_texto] = dicionario.get(selecionado_atual, "")
 
     def _ao_mudar_select():
-        escolha = st.session_state[key_select]
-        if escolha in dicionario:
-            st.session_state[key_texto] = dicionario[escolha]
-        elif escolha == "Outro / Digitar livremente":
-            st.session_state[key_texto] = ""
+        selecionado_atual = st.session_state.get(key_select, opcoes[0])
+        st.session_state[key_texto] = dicionario.get(selecionado_atual, "")
 
     st.selectbox(
         label,
@@ -111,11 +114,22 @@ def campo_com_dicionario(
         on_change=_ao_mudar_select,
     )
 
-    valor_final = st.text_input(
-        f"{label} (editável / livre)",
-        key=key_texto,
-        placeholder=placeholder_livre,
+    escrita_livre = st.checkbox(
+        "Escrever livremente",
+        key=key_chk,
+        on_change=_ao_marcar_livre,
     )
 
+    if escrita_livre:
+        valor_final = st.text_input(
+            f"{label} (texto livre)",
+            key=key_texto,
+            placeholder=placeholder_livre,
+            label_visibility="collapsed",
+        ).strip()
+    else:
+        escolha = st.session_state[key_select]
+        valor_final = dicionario.get(escolha, "").strip()
+
     sugestao = dicionario.get(st.session_state[key_select], "")
-    return valor_final.strip(), sugestao
+    return valor_final, sugestao
