@@ -8,12 +8,39 @@ st.set_page_config(page_title="Gerador de Treinos em PDF", page_icon="🏋️", 
 
 st.title("🏋️ Gerador de Treinos em PDF")
 st.caption(
-    "Cadastre múltiplos treinos divididos em blocos, com observações e links de vídeo "
-    "para referência, selecione exercícios para remover e exporte o PDF."
+    "Cadastre múltiplos treinos divididos em blocos, escolha a ordem dos blocos, "
+    "adicione observações e links de vídeo, remova itens via checkbox e exporte o PDF."
 )
 
 if "treinos" not in st.session_state:
     st.session_state.treinos = {}
+
+
+def _garantir_estrutura_treino(bloco_treino: dict):
+    if "obs_treino" not in bloco_treino:
+        bloco_treino["obs_treino"] = ""
+    if "exercicios" not in bloco_treino:
+        bloco_treino["exercicios"] = []
+    if "ordem_blocos" not in bloco_treino:
+        bloco_treino["ordem_blocos"] = []
+
+
+def _sincronizar_ordem_blocos(bloco_treino: dict):
+    _garantir_estrutura_treino(bloco_treino)
+    blocos_presentes = []
+    for item in bloco_treino["exercicios"]:
+        b = (item.get("bloco") or "Bloco Geral").strip()
+        if b not in blocos_presentes:
+            blocos_presentes.append(b)
+
+    ordem_atual = [b for b in bloco_treino["ordem_blocos"] if b in blocos_presentes]
+    for b in blocos_presentes:
+        if b not in ordem_atual:
+            ordem_atual.append(b)
+
+    bloco_treino["ordem_blocos"] = ordem_atual
+    return ordem_atual
+
 
 # ---------------------------------------------------------
 # 1. DADOS DO ALUNO E CRIAÇÃO / SELEÇÃO DO TREINO
@@ -42,6 +69,7 @@ with col_btn1:
                 st.session_state.treinos[nome_limpo] = {
                     "obs_treino": "",
                     "exercicios": [],
+                    "ordem_blocos": [],
                 }
             st.session_state.treino_ativo = nome_limpo
             st.rerun()
@@ -62,6 +90,7 @@ treino_ativo = st.selectbox(
 st.session_state.treino_ativo = treino_ativo
 
 dados_treino = st.session_state.treinos[treino_ativo]
+_sincronizar_ordem_blocos(dados_treino)
 
 # Observação geral do tipo de treino
 obs_treino_atual = st.text_area(
@@ -77,13 +106,7 @@ dados_treino["obs_treino"] = obs_treino_atual
 # ---------------------------------------------------------
 st.subheader(f"2. Adicionar exercício em: {treino_ativo}")
 
-blocos_existentes = []
-for item in dados_treino["exercicios"]:
-    b = item.get("bloco", "Bloco 1")
-    if b not in blocos_existentes:
-        blocos_existentes.append(b)
-
-bloco_padrao = blocos_existentes[-1] if blocos_existentes else "Bloco 1 - Principal"
+bloco_padrao = dados_treino["ordem_blocos"][-1] if dados_treino["ordem_blocos"] else "Bloco 1 - Principal"
 
 with st.form("form_exercicio", clear_on_submit=True):
     c_top1, c_top2 = st.columns([1.4, 2.2])
@@ -118,28 +141,33 @@ with st.form("form_exercicio", clear_on_submit=True):
         if not exercicio.strip():
             st.warning("Informe o nome do exercício.")
         else:
+            bloco_limpo = bloco.strip() or "Bloco Geral"
             link_limpo = video_url.strip()
             if link_limpo and not link_limpo.startswith(("http://", "https://")):
                 link_limpo = "https://" + link_limpo
 
             dados_treino["exercicios"].append({
-                "bloco": bloco.strip() or "Bloco Geral",
+                "bloco": bloco_limpo,
                 "exercicio": exercicio.strip(),
                 "repeticoes": repeticoes.strip() or "-",
                 "carga": carga.strip() or "-",
                 "obs": obs_exercicio.strip(),
                 "video": link_limpo,
             })
-            st.success(f"Adicionado em {treino_ativo} ({bloco.strip() or 'Bloco Geral'}): {exercicio.strip()}")
+            if bloco_limpo not in dados_treino["ordem_blocos"]:
+                dados_treino["ordem_blocos"].append(bloco_limpo)
+
+            st.success(f"Adicionado em {treino_ativo} ({bloco_limpo}): {exercicio.strip()}")
             st.rerun()
 
 # ---------------------------------------------------------
-# 3. EXERCÍCIOS DO TREINO ATIVO (SEPARADOS POR BLOCO)
+# 3. EXERCÍCIOS DO TREINO ATIVO (ORDEM DOS BLOCOS + CHECKBOXES)
 # ---------------------------------------------------------
 st.subheader(f"3. Exercícios de {treino_ativo}")
-st.caption("Desmarque os exercícios que deseja excluir e clique em **Remover desmarcados**.")
+st.caption("Escolha a ordem dos blocos, desmarque itens para excluir e clique em **Remover desmarcados**.")
 
 ex_lista = dados_treino["exercicios"]
+ordem_atual = _sincronizar_ordem_blocos(dados_treino)
 
 
 def _limpar_keys_checkbox_treino(nome_t: str):
@@ -149,21 +177,40 @@ def _limpar_keys_checkbox_treino(nome_t: str):
         del st.session_state[k]
 
 
-def _agrupar_por_bloco(itens: list) -> list[tuple[str, list[tuple[int, dict]]]]:
+def _agrupar_por_bloco_ordenado(itens: list, ordem_blocos: list) -> list[tuple[str, list[tuple[int, dict]]]]:
     grupos = {}
-    ordem = []
     for idx_original, item in enumerate(itens):
         b = (item.get("bloco") or "Bloco Geral").strip()
-        if b not in grupos:
-            grupos[b] = []
-            ordem.append(b)
-        grupos[b].append((idx_original, item))
-    return [(b, grupos[b]) for b in ordem]
+        grupos.setdefault(b, []).append((idx_original, item))
+
+    sequencia = []
+    for b in ordem_blocos:
+        if b in grupos and b not in sequencia:
+            sequencia.append(b)
+    for b in grupos:
+        if b not in sequencia:
+            sequencia.append(b)
+
+    return [(b, grupos[b]) for b in sequencia]
 
 
 if ex_lista:
+    if len(ordem_atual) > 1:
+        selecao_ordem = st.multiselect(
+            "Ordem dos blocos neste treino (selecione na sequência desejada)",
+            options=ordem_atual,
+            default=ordem_atual,
+            key=f"ordem_blocos_ms_{treino_ativo}",
+        )
+        nova_ordem = list(selecao_ordem)
+        for b in ordem_atual:
+            if b not in nova_ordem:
+                nova_ordem.append(b)
+        dados_treino["ordem_blocos"] = nova_ordem
+        ordem_atual = nova_ordem
+
     estados_marcados = [True] * len(ex_lista)
-    grupos_ui = _agrupar_por_bloco(ex_lista)
+    grupos_ui = _agrupar_por_bloco_ordenado(ex_lista, ordem_atual)
 
     for nome_bloco, pares_idx_item in grupos_ui:
         st.markdown(f"**{nome_bloco}**")
@@ -203,16 +250,19 @@ if ex_lista:
             dados_treino["exercicios"] = [
                 item for item, m in zip(ex_lista, estados_marcados) if m
             ]
+            _sincronizar_ordem_blocos(dados_treino)
             _limpar_keys_checkbox_treino(treino_ativo)
             st.rerun()
     with col_e2:
         if st.button("↩️ Remover último", use_container_width=True):
             ex_lista.pop()
+            _sincronizar_ordem_blocos(dados_treino)
             _limpar_keys_checkbox_treino(treino_ativo)
             st.rerun()
     with col_e3:
         if st.button("🧹 Limpar exercícios", use_container_width=True):
             dados_treino["exercicios"] = []
+            dados_treino["ordem_blocos"] = []
             _limpar_keys_checkbox_treino(treino_ativo)
             st.rerun()
     with col_e4:
@@ -286,7 +336,6 @@ def gerar_pdf_multiplos(nome_aluno: str, data_ref: date, treinos_dict: dict, sel
     largura_util = 180.0
     line_h = 5.0
 
-    # Paleta creme + verde-musgo (verde mais forte nos títulos de treino e blocos)
     cor_musgo_forte = (78, 96, 68)        # #4E6044
     cor_musgo_colunas = (107, 128, 95)    # #6B805F
     cor_creme_cartao = (243, 236, 224)    # #F3ECE0
@@ -314,6 +363,7 @@ def gerar_pdf_multiplos(nome_aluno: str, data_ref: date, treinos_dict: dict, sel
         bloco_dados = treinos_dict[nome_t]
         obs_t = bloco_dados.get("obs_treino", "").strip()
         itens = bloco_dados.get("exercicios", [])
+        ordem_blocos_treino = _sincronizar_ordem_blocos(bloco_dados)
 
         if idx_t > 0:
             pdf.ln(6)
@@ -361,7 +411,7 @@ def gerar_pdf_multiplos(nome_aluno: str, data_ref: date, treinos_dict: dict, sel
             )
             continue
 
-        grupos_blocos = _agrupar_por_bloco(itens)
+        grupos_blocos = _agrupar_por_bloco_ordenado(itens, ordem_blocos_treino)
 
         for nome_bloco, pares_idx_item in grupos_blocos:
             itens_bloco = [item for _, item in pares_idx_item]
