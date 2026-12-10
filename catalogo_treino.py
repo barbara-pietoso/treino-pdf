@@ -44,7 +44,7 @@ SERIES = {
     "3 séries": "3x",
     "4 séries": "4x",
     "5 séries": "5x",
-    "Bi-set (3x)": "3x (bi-set)",
+    "Bi-set (2x)": "2x (bi-set)",
     "Tri-set (3x)": "3x (tri-set)",
 }
 
@@ -53,15 +53,13 @@ SERIES = {
 # Chave: rótulo curto | Valor: texto de repetições / tempo
 # ---------------------------------------------------------
 REPETICOES = {
+    "5 repetições": "5",
+    "8 repetições": "8",
     "10 repetições": "10",
     "12 repetições": "12",
     "15 repetições": "15",
     "8 a 12 repetições": "8-12",
     "10 a 15 repetições": "10-15",
-    "1x10": "1x10",
-    "1x10/10": "1x10/10",
-    "1x30s": "1x30\"",
-    "2x30/30s": "2x30/30\"",
     "Até falha técnica": "Até falha técnica",
 }
 
