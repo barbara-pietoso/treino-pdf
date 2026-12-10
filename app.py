@@ -56,7 +56,7 @@ st.subheader("1. Aluno e tipo de treino")
 col_a1, col_a2, col_a3 = st.columns([2, 1, 2])
 
 with col_a1:
-    aluno = st.text_input("Nome do aluno", placeholder="Ex.: Lucas Almeida")
+    aluno = st.text_input("Nome do aluno", placeholder="Ex.: Maria Silva")
 with col_a2:
     data_treino = st.date_input("Data", value=date.today())
 with col_a3:
@@ -239,7 +239,7 @@ def _agrupar_por_bloco_ordenado(itens: list, ordem_blocos: list) -> list[tuple[s
 if ex_lista:
     if len(ordem_atual) > 1:
         selecao_ordem = st.multiselect(
-            "Ordem dos blocos neste treino (selecione na sequência desejada)",
+            "Ordem dos blocos para exportação - selecione na sequência desejada",
             options=ordem_atual,
             default=ordem_atual,
             key=f"ordem_blocos_ms_{treino_ativo}",
@@ -321,7 +321,7 @@ else:
 # 4. SELECIONAR TREINOS E GERAR PDF
 # ---------------------------------------------------------
 st.divider()
-st.subheader("4. Selecionar treinos para exportar em PDF")
+st.subheader("4. Selecionar treinos para exportar PDF")
 
 treinos_selecionados = st.multiselect(
     "Escolha um ou mais treinos para incluir no PDF",
