@@ -4,153 +4,323 @@ from fpdf import FPDF
 import pandas as pd
 import streamlit as st
 
-st.set_page_config(page_title="Gerador de Treinos em PDF", page_icon="🏋️", layout="centered")
+st.set_page_config(page_title="Gerador de Treinos em PDF", page_icon="🏋️", layout="wide")
 
 st.title("🏋️ Gerador de Treinos em PDF")
-st.caption("Cadastre os exercícios do treino e gere o PDF formatado para o aluno.")
-
-# Inicializa a lista de exercícios na sessão
-if "exercicios" not in st.session_state:
-    st.session_state.exercicios = []
-
-# Dados gerais do treino
-st.subheader("1. Dados do treino")
-col1, col2 = st.columns(2)
-with col1:
-    aluno = st.text_input("Nome do aluno", placeholder="Ex.: Lucas Almeida")
-with col2:
-    data_treino = st.date_input("Data", value=date.today())
-
-treino_label = st.text_input(
-    "Treino / Divisão",
-    placeholder="Ex.: Treino A - Peito e Tríceps"
+st.caption(
+    "Cadastre múltiplos treinos com observações gerais e por exercício, "
+    "e escolha quais treinos exportar para o PDF."
 )
 
-# Formulário para adicionar exercício
-st.subheader("2. Adicionar exercício")
-with st.form("form_exercicio", clear_on_submit=True):
-    c1, c2 = st.columns([1.2, 2])
-    with c1:
-        treino_item = st.text_input("Treino", value=treino_label, placeholder="Ex.: Treino A")
-    with c2:
-        exercicio = st.text_input("Exercício", placeholder="Ex.: Supino reto com barra")
+# Estrutura na sessão:
+# st.session_state.treinos = {
+#     "Treino A - Peito e Tríceps": {
+#         "obs_treino": "Descanso de 60-90s entre séries.",
+#         "exercicios": [
+#             {"exercicio": "...", "repeticoes": "...", "carga": "...", "obs": "..."}
+#         ],
+#     }
+# }
+if "treinos" not in st.session_state:
+    st.session_state.treinos = {}
 
-    c3, c4 = st.columns(2)
-    with c3:
+# ---------------------------------------------------------
+# 1. DADOS DO ALUNO E CRIAÇÃO / SELEÇÃO DO TREINO
+# ---------------------------------------------------------
+st.subheader("1. Aluno e tipo de treino")
+col_a1, col_a2, col_a3 = st.columns([2, 1, 2])
+
+with col_a1:
+    aluno = st.text_input("Nome do aluno", placeholder="Ex.: Lucas Almeida")
+with col_a2:
+    data_treino = st.date_input("Data", value=date.today())
+with col_a3:
+    novo_treino_nome = st.text_input(
+        "Novo tipo de treino",
+        placeholder="Ex.: Treino A - Peito e Tríceps",
+    )
+
+col_btn1, col_btn2 = st.columns([1, 3])
+with col_btn1:
+    if st.button("📁 Criar / Selecionar treino", use_container_width=True):
+        nome_limpo = novo_treino_nome.strip()
+        if not nome_limpo:
+            st.warning("Digite o nome do treino (ex.: Treino A).")
+        else:
+            if nome_limpo not in st.session_state.treinos:
+                st.session_state.treinos[nome_limpo] = {
+                    "obs_treino": "",
+                    "exercicios": [],
+                }
+            st.session_state.treino_ativo = nome_limpo
+            st.rerun()
+
+if not st.session_state.treinos:
+    st.info("Crie um tipo de treino acima (ex.: **Treino A**) para começar a adicionar exercícios.")
+    st.stop()
+
+nomes_treinos = list(st.session_state.treinos.keys())
+if "treino_ativo" not in st.session_state or st.session_state.treino_ativo not in st.session_state.treinos:
+    st.session_state.treino_ativo = nomes_treinos[0]
+
+treino_ativo = st.selectbox(
+    "Treino em edição",
+    options=nomes_treinos,
+    index=nomes_treinos.index(st.session_state.treino_ativo),
+)
+st.session_state.treino_ativo = treino_ativo
+
+dados_treino = st.session_state.treinos[treino_ativo]
+
+# Observação geral do tipo de treino
+obs_treino_atual = st.text_area(
+    f"Observação geral do {treino_ativo}",
+    value=dados_treino.get("obs_treino", ""),
+    placeholder="Ex.: Aquecimento de 5 min na esteira; respeitar tempo de descanso indicado.",
+    height=75,
+)
+dados_treino["obs_treino"] = obs_treino_atual
+
+# ---------------------------------------------------------
+# 2. ADICIONAR EXERCÍCIO AO TREINO SELECIONADO
+# ---------------------------------------------------------
+st.subheader(f"2. Adicionar exercício em: {treino_ativo}")
+
+with st.form("form_exercicio", clear_on_submit=True):
+    c1, c2, c3 = st.columns([2.4, 1.2, 1.2])
+    with c1:
+        exercicio = st.text_input("Exercício", placeholder="Ex.: Supino reto com barra")
+    with c2:
         repeticoes = st.text_input("Repetições", placeholder="Ex.: 4x 8-10")
-    with c4:
+    with c3:
         carga = st.text_input("Carga", placeholder="Ex.: 60 kg")
 
-    submitted = st.form_submit_button("➕ Adicionar ao treino", use_container_width=True)
+    obs_exercicio = st.text_input(
+        "Observação do exercício (opcional)",
+        placeholder="Ex.: Cadência 3010; controlar descida até o peito sem tirar os ombros do banco.",
+    )
+
+    submitted = st.form_submit_button("➕ Adicionar exercício", use_container_width=True)
 
     if submitted:
         if not exercicio.strip():
             st.warning("Informe o nome do exercício.")
         else:
-            st.session_state.exercicios.append({
-                "Treino": treino_item.strip() or treino_label.strip() or "Treino",
-                "Exercício": exercicio.strip(),
-                "Repetições": repeticoes.strip() or "-",
-                "Carga": carga.strip() or "-",
+            dados_treino["exercicios"].append({
+                "exercicio": exercicio.strip(),
+                "repeticoes": repeticoes.strip() or "-",
+                "carga": carga.strip() or "-",
+                "obs": obs_exercicio.strip(),
             })
-            st.success(f"Adicionado: {exercicio.strip()}")
-
-# Visualização e edição rápida
-st.subheader("3. Exercícios cadastrados")
-
-if st.session_state.exercicios:
-    df = pd.DataFrame(st.session_state.exercicios)
-    st.dataframe(df, use_container_width=True, hide_index=True)
-
-    col_a, col_b = st.columns(2)
-    with col_a:
-        if st.button("↩️ Remover último", use_container_width=True):
-            st.session_state.exercicios.pop()
-            st.rerun()
-    with col_b:
-        if st.button("🗑️ Limpar tudo", use_container_width=True):
-            st.session_state.exercicios = []
+            st.success(f"Adicionado em {treino_ativo}: {exercicio.strip()}")
             st.rerun()
 
-    # Função para gerar o PDF em memória
-    def gerar_pdf(nome_aluno, titulo_treino, data_ref, itens):
-        pdf = FPDF(orientation="P", unit="mm", format="A4")
-        pdf.set_auto_page_break(auto=True, margin=15)
-        pdf.add_page()
+# ---------------------------------------------------------
+# 3. EXERCÍCIOS DO TREINO ATIVO
+# ---------------------------------------------------------
+st.subheader(f"3. Exercícios de {treino_ativo}")
 
-        # Cabeçalho
-        pdf.set_fill_color(24, 24, 27)
-        pdf.rect(0, 0, 210, 32, style="F")
+ex_lista = dados_treino["exercicios"]
+if ex_lista:
+    df_ex = pd.DataFrame([
+        {
+            "#": i + 1,
+            "Exercício": item["exercicio"],
+            "Repetições": item["repeticoes"],
+            "Carga": item["carga"],
+            "Observação": item["obs"] or "-",
+        }
+        for i, item in enumerate(ex_lista)
+    ])
+    st.dataframe(df_ex, use_container_width=True, hide_index=True)
 
-        pdf.set_text_color(255, 255, 255)
-        pdf.set_font("Helvetica", "B", 16)
-        pdf.set_xy(15, 9)
-        pdf.cell(0, 8, "FICHA DE TREINO", ln=True)
+    col_e1, col_e2, col_e3 = st.columns(3)
+    with col_e1:
+        if st.button("↩️ Remover último exercício", use_container_width=True):
+            ex_lista.pop()
+            st.rerun()
+    with col_e2:
+        if st.button("🧹 Limpar exercícios deste treino", use_container_width=True):
+            dados_treino["exercicios"] = []
+            st.rerun()
+    with col_e3:
+        if st.button("🗑️ Excluir este tipo de treino", use_container_width=True):
+            del st.session_state.treinos[treino_ativo]
+            st.rerun()
+else:
+    st.caption("Nenhum exercício cadastrado neste treino ainda.")
 
-        pdf.set_font("Helvetica", "", 10)
+# ---------------------------------------------------------
+# 4. SELECIONAR TREINOS E GERAR PDF
+# ---------------------------------------------------------
+st.divider()
+st.subheader("4. Selecionar treinos para exportar em PDF")
+
+treinos_selecionados = st.multiselect(
+    "Escolha um ou mais treinos para incluir no PDF",
+    options=list(st.session_state.treinos.keys()),
+    default=list(st.session_state.treinos.keys()),
+)
+
+
+def _sanitizar_latin1(texto: str) -> str:
+    return str(texto or "").encode("latin-1", "replace").decode("latin-1")
+
+
+def gerar_pdf_multiplos(nome_aluno: str, data_ref: date, treinos_dict: dict, selecionados: list) -> BytesIO:
+    pdf = FPDF(orientation="P", unit="mm", format="A4")
+    pdf.set_auto_page_break(auto=True, margin=15)
+    pdf.add_page()
+
+    largura_util = 180.0  # A4 (210 mm) - margens esquerda/direita (15 mm cada)
+    line_h = 5.0
+
+    # Banner superior
+    pdf.set_fill_color(24, 24, 27)
+    pdf.rect(0, 0, 210, 32, style="F")
+
+    pdf.set_text_color(255, 255, 255)
+    pdf.set_font("Helvetica", "B", 16)
+    pdf.set_xy(15, 9)
+    pdf.cell(0, 8, "FICHA DE TREINO", ln=True)
+
+    pdf.set_font("Helvetica", "", 10)
+    pdf.set_x(15)
+    aluno_txt = _sanitizar_latin1(nome_aluno.strip() if nome_aluno.strip() else "Aluno(a)")
+    pdf.cell(
+        0,
+        6,
+        f"Aluno(a): {aluno_txt}   |   Data: {data_ref.strftime('%d/%m/%Y')}",
+        ln=True,
+    )
+
+    pdf.set_xy(15, 38)
+
+    # Colunas: Exercício | Repetições | Carga | Observação
+    larguras = [62.0, 24.0, 22.0, 72.0]  # Soma = 180.0 mm
+    titulos_col = ["Exercicio", "Repeticoes", "Carga", "Observacao"]
+
+    for idx_t, nome_t in enumerate(selecionados):
+        bloco = treinos_dict[nome_t]
+        obs_t = bloco.get("obs_treino", "").strip()
+        itens = bloco.get("exercicios", [])
+
+        if idx_t > 0:
+            pdf.ln(6)
+
+        # Garante espaço mínimo para título + cabeçalho da tabela
+        if pdf.get_y() > 245:
+            pdf.add_page()
+
+        # Título do treino
         pdf.set_x(15)
-        subtitulo = titulo_treino.strip() if titulo_treino.strip() else "Planejamento físico"
-        pdf.cell(0, 6, f"{subtitulo}  |  Data: {data_ref.strftime('%d/%m/%Y')}", ln=True)
-
-        # Bloco do aluno
-        pdf.set_xy(15, 38)
-        pdf.set_text_color(30, 30, 30)
-        pdf.set_font("Helvetica", "B", 11)
-        aluno_txt = nome_aluno.strip() if nome_aluno.strip() else "Aluno(a)"
-        pdf.cell(0, 7, f"Aluno(a): {aluno_txt}", ln=True)
-        pdf.ln(3)
-
-        # Cabeçalho da tabela
-        larguras = [32, 88, 35, 25]  # Soma = 180 mm (A4 tem 210 mm - 30 mm margens)
-        colunas = ["Treino", "Exercicio", "Repeticoes", "Carga"]
-
         pdf.set_fill_color(37, 99, 235)
         pdf.set_text_color(255, 255, 255)
-        pdf.set_font("Helvetica", "B", 10)
-        for largura, col in zip(larguras, colunas):
-            pdf.cell(largura, 9, col, border=1, align="C", fill=True)
+        pdf.set_font("Helvetica", "B", 11)
+        pdf.cell(largura_util, 8, f"  {_sanitizar_latin1(nome_t)}", border=0, ln=True, fill=True)
+
+        # Observação geral do treino (se houver)
+        if obs_t:
+            pdf.set_x(15)
+            pdf.set_fill_color(239, 246, 255)
+            pdf.set_text_color(30, 41, 59)
+            pdf.set_font("Helvetica", "I", 9.5)
+            pdf.multi_cell(
+                largura_util,
+                5.2,
+                f"Obs. do treino: {_sanitizar_latin1(obs_t)}",
+                border=1,
+                fill=True,
+            )
+
+        # Cabeçalho da tabela de exercícios
+        pdf.set_x(15)
+        pdf.set_fill_color(39, 39, 42)
+        pdf.set_text_color(255, 255, 255)
+        pdf.set_font("Helvetica", "B", 9.5)
+        for w, col in zip(larguras, titulos_col):
+            pdf.cell(w, 7.5, col, border=1, align="C", fill=True)
         pdf.ln()
 
-        # Linhas dos exercícios
-        pdf.set_text_color(20, 20, 20)
-        pdf.set_font("Helvetica", "", 10)
-        for idx, item in enumerate(itens):
-            if idx % 2 == 1:
-                pdf.set_fill_color(244, 244, 245)
-                fill = True
-            else:
-                fill = False
+        if not itens:
+            pdf.set_x(15)
+            pdf.set_text_color(113, 113, 122)
+            pdf.set_font("Helvetica", "I", 9.5)
+            pdf.cell(largura_util, 8, "Nenhum exercicio cadastrado neste treino.", border=1, align="C", ln=True)
+            continue
 
-            # fpdf2 padrão lida melhor com caracteres Latin-1 básicos
-            linha = [
-                str(item["Treino"]).encode("latin-1", "replace").decode("latin-1"),
-                str(item["Exercício"]).encode("latin-1", "replace").decode("latin-1"),
-                str(item["Repetições"]).encode("latin-1", "replace").decode("latin-1"),
-                str(item["Carga"]).encode("latin-1", "replace").decode("latin-1"),
+        # Linhas dos exercícios com altura dinâmica baseada no texto mais longo
+        pdf.set_text_color(24, 24, 27)
+        pdf.set_font("Helvetica", "", 9.5)
+
+        for r_idx, item in enumerate(itens):
+            textos = [
+                _sanitizar_latin1(item.get("exercicio", "")),
+                _sanitizar_latin1(item.get("repeticoes", "-")),
+                _sanitizar_latin1(item.get("carga", "-")),
+                _sanitizar_latin1(item.get("obs") or "-"),
             ]
 
-            pdf.cell(larguras[0], 8, linha[0][:18], border=1, align="C", fill=fill)
-            pdf.cell(larguras[1], 8, linha[1][:48], border=1, align="L", fill=fill)
-            pdf.cell(larguras[2], 8, linha[2][:18], border=1, align="C", fill=fill)
-            pdf.cell(larguras[3], 8, linha[3][:14], border=1, align="C", fill=fill)
-            pdf.ln()
+            # Estima quantas linhas cada célula precisará
+            n_linhas = 1
+            for txt, w in zip(textos, larguras):
+                linhas_celula = pdf.multi_cell(w - 2, line_h, txt, dry_run=True, output="LINES")
+                if len(linhas_celula) > n_linhas:
+                    n_linhas = len(linhas_celula)
 
-        buffer = BytesIO()
-        pdf.output(buffer)
-        buffer.seek(0)
-        return buffer
+            altura_linha = max(7.5, n_linhas * line_h + 2.0)
 
-    st.subheader("4. Baixar PDF")
-    pdf_bytes = gerar_pdf(aluno, treino_label, data_treino, st.session_state.exercicios)
-    nome_arquivo = f"treino_{(aluno or 'aluno').strip().lower().replace(' ', '_')}_{data_treino}.pdf"
+            # Quebra de página manual antes de iniciar uma linha alta
+            if pdf.get_y() + altura_linha > pdf.page_break_trigger:
+                pdf.add_page()
+                pdf.set_x(15)
+                pdf.set_fill_color(39, 39, 42)
+                pdf.set_text_color(255, 255, 255)
+                pdf.set_font("Helvetica", "B", 9.5)
+                for w, col in zip(larguras, titulos_col):
+                    pdf.cell(w, 7.5, col, border=1, align="C", fill=True)
+                pdf.ln()
+                pdf.set_text_color(24, 24, 27)
+                pdf.set_font("Helvetica", "", 9.5)
+
+            y_inicial = pdf.get_y()
+            x_inicial = 15.0
+            fill_row = (r_idx % 2 == 1)
+            if fill_row:
+                pdf.set_fill_color(244, 244, 245)
+
+            for c_idx, (txt, w) in enumerate(zip(textos, larguras)):
+                x_cel = x_inicial + sum(larguras[:c_idx])
+                pdf.rect(x_cel, y_inicial, w, altura_linha, style="DF" if fill_row else "D")
+                alinhamento = "L" if c_idx in (0, 3) else "C"
+                pdf.set_xy(x_cel + 1, y_inicial + 1)
+                pdf.multi_cell(w - 2, line_h, txt, border=0, align=alinhamento)
+
+            pdf.set_xy(x_inicial, y_inicial + altura_linha)
+
+    buffer = BytesIO()
+    pdf.output(buffer)
+    buffer.seek(0)
+    return buffer
+
+
+if treinos_selecionados:
+    pdf_buffer = gerar_pdf_multiplos(
+        nome_aluno=aluno,
+        data_ref=data_treino,
+        treinos_dict=st.session_state.treinos,
+        selecionados=treinos_selecionados,
+    )
+    slug_aluno = (aluno or "aluno").strip().lower().replace(" ", "_")
+    nome_arquivo = f"treino_{slug_aluno}_{data_treino}.pdf"
 
     st.download_button(
-        label="📄 Baixar PDF do treino",
-        data=pdf_bytes,
+        label=f"📄 Baixar PDF ({len(treinos_selecionados)} treino(s) selecionado(s))",
+        data=pdf_buffer,
         file_name=nome_arquivo,
         mime="application/pdf",
         type="primary",
         use_container_width=True,
     )
 else:
-    st.info("Nenhum exercício adicionado ainda. Use o formulário acima para começar.")
+    st.warning("Selecione pelo menos um treino na lista acima para gerar o PDF.")
