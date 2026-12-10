@@ -154,9 +154,8 @@ with c_mid3:
     carga = st.text_input("Carga", key="carga_form_texto", placeholder="Ex.: 60 kg ou Peso corporal")
 
 video_url = st.text_input(
-    "Link do vídeo de referência (opcional)",
+    "Vídeo de referência",
     key="video_form_texto",
-    placeholder="Ex.: https://www.youtube.com/watch?v=...",
 )
 
 if "obs_ex_form_texto" not in st.session_state:
